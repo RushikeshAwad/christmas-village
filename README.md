@@ -8,14 +8,16 @@ A walkable 3D Christmas card that runs in the browser, on phones and computers. 
 
 ## Send it to a friend
 
-Add `#` and their name to the link. Use a hyphen for a space.
+Open the village and tap **Send a card**. Add their name and yours, then share or copy the link.
+
+You can also write the link yourself. Put their name after `#`, and yours after `~`. Use a hyphen for a space.
 
 ```
 https://rushikeshawad.github.io/christmas-village/#Holly
-https://rushikeshawad.github.io/christmas-village/#Holly-and-Nick
+https://rushikeshawad.github.io/christmas-village/#Holly~Nick
 ```
 
-The name appears in the greeting and on the sign over the village gate. The part after `#` stays in the browser and is never sent to a server.
+Their name appears in the greeting and on the sign over the village gate. Anyone who opens the plain link can type their own name. Names stay in the link and the browser, and are never sent to a server.
 
 ## What's inside
 

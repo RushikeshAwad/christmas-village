@@ -6,8 +6,8 @@
 <meta name="claude:search" content="A walkable 3D Christmas village greeting card from Rushi. Open it to see a snowy night village with lit houses, a giant tree, market stalls, a carousel, a steam train, Santa's sleigh, fireworks and carols. Look around, walk, ride the train or fly with Santa. Also: interactive Christmas card, holiday greeting, Three.js winter scene.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="A little 3D Christmas village from Rushi. Walk around, ride the train or fly with Santa.">
-<meta property="og:title" content="Merry Christmas from Rushi">
-<meta property="og:description" content="I made you a little village. Turn your sound on and step inside.">
+<meta property="og:title" content="Merry Christmas! A little village for you">
+<meta property="og:description" content="Turn your sound on and step inside.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://rushikeshawad.github.io/christmas-village/">
 <meta property="og:image" content="https://rushikeshawad.github.io/christmas-village/preview.jpg">
@@ -37,12 +37,26 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #card p{margin:0;font-size:17px;max-width:34ch;text-shadow:0 1px 8px #1a0c2b}
 #open{background:var(--red);padding:0 34px;min-height:54px;border-radius:27px;font-size:18px;margin-top:8px;box-shadow:0 4px 0 #6d0f1c}
 body.still{background:#2a2560 url(village.jpg) center/cover}.still #view{display:none}
+.field{font:600 17px/1 Nunito,system-ui,sans-serif;color:var(--ink);background:var(--cream);border:2px solid #fff;border-radius:24px;min-height:48px;padding:0 18px;width:100%}
+.field::placeholder{color:#3a1220b3}.field:focus-visible{outline:3px solid #ffd98c;outline-offset:2px}
+#myname{max-width:270px;text-align:center}
+#send{color:var(--ink);background:var(--cream);border:0;border-radius:24px;padding:22px;width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 24px);overflow:auto}
+#send::backdrop{background:#1a0c2bb3}
+#send h2{font:400 28px/1.1 "Berkshire Swash",Georgia,serif;margin:0 0 14px}
+#send label{display:block;font-size:15px;margin:0 0 12px}
+#send .field{background:#fff;border-color:#c9a58a;margin-top:5px}
+#send p{margin:0 0 12px;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+#send .row{display:flex;gap:8px;flex-wrap:wrap}
+#send .row button{flex:1 1 120px;border-radius:24px;background:var(--red);color:#fff;min-height:48px}
+#send .row #copy{background:#1f6b50}
+#send #shut{display:block;margin:8px auto 0;background:none;color:var(--ink)}
 #open:disabled{opacity:.75;cursor:default}
 </style>
 <canvas id="view" aria-label="A snowy 3D Christmas village at night"></canvas>
 <main id="card">
   <h1 id="title">Merry Christmas!</h1>
   <p id="note">Rushi sent you a little village. Turn your sound on and step inside.</p>
+  <input class="field" id="myname" maxlength="24" placeholder="Your name (optional)" aria-label="Your name, optional" autocomplete="given-name" enterkeyhint="go" hidden>
   <button id="open" disabled>Hanging the lights</button>
 </main>
 
@@ -61,11 +75,12 @@ body.still{background:#2a2560 url(village.jpg) center/cover}.still #view{display
 .walking #tip{bottom:222px}
 </style>
 <div id="ui" hidden>
-  <div class="hud hi"><b id="who">Merry Christmas!</b>from Rushi</div>
+  <div class="hud hi"><b id="who">Merry Christmas!</b><span id="by">from Rushi</span></div>
   <div class="hud top">
     <button id="sound" aria-pressed="true">Music on</button>
     <button id="time">Night</button>
     <button id="boom">Fireworks</button>
+    <button id="make">Send a card</button>
   </div>
   <div class="hud" id="tip" role="status"></div>
   <div class="hud" id="stick" hidden><div id="knob"></div></div>
@@ -74,21 +89,51 @@ body.still{background:#2a2560 url(village.jpg) center/cover}.still #view{display
   </div>
 </div>
 
+<dialog id="send" aria-labelledby="sendh">
+  <h2 id="sendh">Send this village</h2>
+  <label>Who is it for?<input class="field" id="to" maxlength="24" placeholder="Their name" autocomplete="off"></label>
+  <label>Who is it from?<input class="field" id="from" maxlength="24" placeholder="Your name" autocomplete="off"></label>
+  <p id="link"></p>
+  <div class="row"><button id="share">Share</button><button id="copy">Copy link</button></div>
+  <p id="said" role="status" style="margin:12px 0 0"></p>
+  <button id="shut">Close</button>
+</dialog>
+
 <script>
 {
 const $ = id => document.getElementById(id);
 
-/* ---------- Friend's name: add #Name (or #First-Last) to the link ---------- */
-let friend = '';
+/* ---------- Names: #Friend, or #Friend~Sender. They stay in the browser and are never sent anywhere. ---------- */
+const HOME = 'https://rushikeshawad.github.io/christmas-village/';
+const clean = s => s.replace(/[-_+\s]+/g, ' ').replace(/[^\p{L}\p{M}\p{N} '.&]/gu, '').trim().slice(0, 24).trim();
+const code = s => encodeURIComponent(clean(s).replace(/ /g, '-')).replace(/['.]/g, c => c === '.' ? '%2E' : '%27');
+let friend = '', sender = 'Rushi', repaint = () => {};
+function greet() {
+  const t = friend ? `Merry Christmas, ${friend}!` : 'Merry Christmas!';
+  $('title').textContent = $('who').textContent = t; $('by').textContent = 'from ' + sender;
+}
 function readName() {
   let h = location.hash.slice(1);
   try { h = decodeURIComponent(h); } catch {}
-  friend = h.replace(/[-_+]+/g, ' ').replace(/[^\p{L}\p{M}\p{N} '.&]/gu, '').trim().slice(0, 24);
-  const t = friend ? `Merry Christmas, ${friend}!` : 'Merry Christmas!';
-  $('title').textContent = t;
-  $('who').textContent = t;
+  const [a, b = ''] = h.split('~');
+  friend = clean(a); sender = clean(b) || 'Rushi';
+  $('note').textContent = `${sender} sent you a little village. Turn your sound on and step inside.`;
+  $('myname').hidden = !!friend; greet();
 }
 readName();
+$('myname').oninput = () => { friend = clean($('myname').value); greet(); };
+$('myname').onchange = () => repaint();
+$('myname').onkeydown = e => { if (e.key === 'Enter' && !$('open').disabled && !$('open').hidden) { $('myname').blur(); $('open').click(); } };
+
+/* ---------- Send a card: builds the link for someone else ---------- */
+const cardLink = () => { const t = code($('to').value), f = code($('from').value); return HOME + (t || f ? '#' + t + (f ? '~' + f : '') : ''); };
+const showLink = () => { $('link').textContent = cardLink(); $('said').textContent = ''; };
+$('to').oninput = $('from').oninput = showLink;
+$('make').onclick = () => { if (!$('from').value) $('from').value = friend; showLink(); $('share').hidden = !navigator.share; $('send').showModal(); };
+$('shut').onclick = () => $('send').close();
+const ready = () => { const ok = clean($('to').value) && clean($('from').value); if (!ok) { $('said').textContent = 'Add both names first.'; (clean($('to').value) ? $('from') : $('to')).focus(); } return ok; };
+$('share').onclick = async () => { if (!ready()) return; try { await navigator.share({ title: 'Merry Christmas!', text: `Merry Christmas, ${clean($('to').value)}! I sent you a little village.`, url: cardLink() }); } catch (e) { if (e.name !== 'AbortError') $('said').textContent = 'Sharing did not work here. Use Copy link.'; } };
+$('copy').onclick = async () => { if (!ready()) return; try { await navigator.clipboard.writeText(cardLink()); $('said').textContent = 'Link copied. Paste it in a message.'; } catch { getSelection().selectAllChildren($('link')); $('said').textContent = 'Press and hold the link above to copy it.'; } };
 
 function start() {
 const T = THREE, TAU = Math.PI * 2;
@@ -318,9 +363,9 @@ function paintBoard() {
   const x = board.getContext('2d'), F = '"Berkshire Swash",Georgia,serif'; x.fillStyle = '#8f1526'; x.fillRect(0, 0, 1024, 256);
   x.strokeStyle = '#ffd98c'; x.lineWidth = 8; x.strokeRect(14, 14, 996, 228); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff3dc';
   const fit = (s, y, px) => { x.font = `${px}px ${F}`; const w = x.measureText(s).width; if (w > 930) x.font = `${px * 930 / w}px ${F}`; x.fillText(s, 512, y); };
-  fit('Merry Christmas', friend ? 88 : 96, friend ? 104 : 112); x.fillStyle = '#ffd98c'; fit(friend || 'from Rushi', friend ? 188 : 196, friend ? 78 : 62); boardTex.needsUpdate = true;
+  fit('Merry Christmas', friend ? 88 : 96, friend ? 104 : 112); x.fillStyle = '#ffd98c'; fit(friend || 'from ' + sender, friend ? 188 : 196, friend ? 78 : 62); boardTex.needsUpdate = true;
 }
-paintBoard();
+repaint = paintBoard; paintBoard();
 document.fonts?.load('80px "Berkshire Swash"').then(paintBoard).catch(() => {});
 {
   const face = new T.MeshBasicMaterial({ map: boardTex, toneMapped: false }), side = new T.MeshLambertMaterial({ color: 0x5a0f1b });
@@ -493,7 +538,7 @@ $('modes').onclick = e => { const m = e.target.dataset.m; if (m) { setMode(m); e
 $('time').onclick = () => { timeI = (timeI + 1) % times.length; $('time').textContent = times[timeI].n; };
 $('boom').onclick = () => show(6);
 $('sound').onclick = () => { wantSound = !wantSound; $('sound').textContent = wantSound ? 'Music on' : 'Music off'; $('sound').setAttribute('aria-pressed', wantSound); if (ac) wantSound ? ac.resume() : ac.suspend(); };
-$('open').onclick = () => { opened = true; $('card').classList.add('off'); $('card').inert = true; $('ui').hidden = false; playMusic(); setMode('look'); show(calm ? 0 : 7); };
+$('open').onclick = () => { opened = true; paintBoard(); $('card').classList.add('off'); $('card').inert = true; $('ui').hidden = false; playMusic(); setMode('look'); show(calm ? 0 : 7); };
 
 const ptr = new Map(), view = $('view'); let pinch = 0;
 view.addEventListener('pointerdown', e => { ptr.set(e.pointerId, [e.clientX, e.clientY]); try { view.setPointerCapture(e.pointerId); } catch {} touched = true; pinch = 0; });
@@ -505,7 +550,7 @@ view.addEventListener('pointermove', e => {
 });
 for (const n of ['pointerup', 'pointercancel']) view.addEventListener(n, e => { ptr.delete(e.pointerId); pinch = 0; });
 view.addEventListener('wheel', e => { e.preventDefault(); touched = true; orbit.d = T.MathUtils.clamp(orbit.d * (1 + e.deltaY * .001), 12, 62); }, { passive: false });
-addEventListener('keydown', e => { if (e.target.closest?.('button') && (e.key === ' ' || e.key === 'Enter')) return; const k = e.key.toLowerCase(); keys[k] = 1; if (opened && mode === 'look' && /^(w|a|s|d)$/.test(k)) setMode('walk'); if (k.startsWith('arrow')) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.target.closest?.('input,dialog')) return; if (e.target.closest?.('button') && (e.key === ' ' || e.key === 'Enter')) return; const k = e.key.toLowerCase(); keys[k] = 1; if (opened && mode === 'look' && /^(w|a|s|d)$/.test(k)) setMode('walk'); if (k.startsWith('arrow')) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
 { const s = $('stick'), put = e => { const r = s.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; $('knob').style.transform = `translate(${x * 34}px,${y * 34}px)`; }; let on = null;
   s.addEventListener('pointerdown', e => { on = e.pointerId; s.setPointerCapture(on); put(e); }); s.addEventListener('pointermove', e => { if (e.pointerId === on) put(e); });
@@ -579,7 +624,7 @@ function still(why) { // no 3D here: show a picture of the village and say why
   catch { return still('The 3D village could not load. Check your connection and reload the page.'); }
   try { start(); } catch (e) {
     console.error(e);
-    still(e.message === 'no-webgl' ? 'Rushi sent you a little village. To walk around it, turn on graphics acceleration in your browser settings, or open this link on your phone.' : 'The 3D village hit a problem: ' + e.message);
+    still(e.message === 'no-webgl' ? sender + ' sent you a little village. To walk around it, turn on graphics acceleration in your browser settings, or open this link on your phone.' : 'The 3D village hit a problem: ' + e.message);
   }
 })();
 }
